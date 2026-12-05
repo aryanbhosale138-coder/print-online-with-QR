@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RN Print & Edits Pro</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    
+    <style>
+        /* पेज 100dvh फिक्स, पूर्ण स्क्रोल हाईड */
+        body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 45px 8px 8px 8px; height: 100dvh; display: flex; flex-direction: column; background-color: #f0f2f5; box-sizing: border-box; overflow: hidden; touch-action: none; }
+        
+        h2 { font-size: 16px; margin: 5px 0 8px 0; text-align: center; color: #1a73e8; text-transform: uppercase; font-weight: 900; flex-shrink: 0; letter-spacing: 1.5px; }
+        
+        .upload-row { display: flex; flex-direction: row; gap: 6px; justify-content: center; margin-bottom: 6px; width: 100%; flex-shrink: 0; }
+        
+        /* मोठे अपलोड बटन्स */
+        .custom-file-upload { flex: 1; border: 2.5px dashed #1a73e8; display: flex; align-items: center; justify-content: center; padding: 10px 4px; cursor: pointer; background: #e8f0fe; border-radius: 6px; font-weight: bold; font-size: 13px; color: #1a73e8; text-align: center; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .custom-file-upload:active { transform: scale(0.98); }
+        .custom-file-upload input { display: none; }
+        .custom-file-upload.back-upload { border-color: #d81b60; color: #d81b60; background: #fce4ec; display: none; }
+
+        /* मुख्य लेआउट */
+        .container-main { display: flex; flex-direction: column; width: 100%; flex-grow: 1; min-height: 0; }
+        
+        /* डावा पॅनल (प्रीव्यू) - मोबाईलवर ५०% जागा (calc ने उंची फिक्स केली आहे) */
+        .left-panel { width: 100%; height: calc(50% - 3px); display: flex; flex-direction: column; overflow: hidden; padding-bottom: 4px; box-sizing: border-box; }
+        
+        #image-container { display: none; flex-direction: column; gap: 5px; height: 100%; width: 100%; }
+        
+        .preview-box { width: 100%; transition: flex-grow 0.4s ease, opacity 0.4s ease; position: relative; background-color: #e9ecef; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* सिलेक्ट केलेला फोटो जास्तीत जास्त जागा घेईल */
+        .active-preview { flex-grow: 1; min-height: 50%; opacity: 1; border: 2px solid #1a73e8; border-radius: 6px; box-shadow: 0 4px 10px rgba(26, 115, 232, 0.2); }
+        .inactive-preview { height: 20%; min-height: 60px; opacity: 0.6; border: 2px dashed #94a3b8; border-radius: 6px; cursor: pointer; flex-shrink: 0; filter: grayscale(30%); }
+        .inactive-preview:hover { opacity: 0.9; filter: grayscale(0%); border-color: #1a73e8; }
+        
+        .inactive-preview::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; cursor: pointer; }
+        .active-preview::after { display: none; }
+
+        .preview-title { position: absolute; top: 3px; left: 3px; background: rgba(255,255,255,0.9); padding: 1px 5px; border-radius: 3px; font-size: 9px; font-weight: bold; color: #1e293b; z-index: 5; pointer-events: none; }
+
+        img, .cropper-container img { image-rendering: high-quality !important; image-rendering: -webkit-optimize-contrast !important; }
+        #image { display: block; max-width: 100%; max-height: 100%; }
+        
+        .back-img-wrapper { flex-grow: 1; min-height: 0; display: flex; justify-content: center; align-items: center; overflow: hidden; width: 100%; height: 100%; }
+        #backImageDisplay { display: block; max-height: 100%; max-width: 100%; object-fit: contain; }
+        
+        #docPreview { display: none; padding: 20px 10px; background: #e8f0fe; border-radius: 10px; color: #1a73e8; font-weight: bold; font-size: 14px; text-align: center; margin: auto; }
+        
+        /* उजवा पॅनल (सेटिंग्ज) - मोबाईलवर ५०% जागा (calc ने उंची फिक्स) */
+        .right-panel { width: 100%; height: calc(50% - 3px); background: #ffffff; padding: 6px; border-radius: 8px; box-shadow: 0 -4px 15px rgba(0,0,0,0.08); display: none; flex-direction: column; box-sizing: border-box; overflow: hidden; justify-content: space-between; }
+        
+        /* मोबाईलसाठी अत्यंत कॉम्पॅक्ट ग्रीड */
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 2px; }
+        .grid-half { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 2px; }
+        
+        /* छोटे फौंट्स आणि कमी मार्जिन */
+        label { font-weight: bold; font-size: 9px; margin-bottom: 1px; color: #334155; display: block; }
+        select, input[type="number"] { width: 100%; padding: 3px 5px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 10px; font-weight: bold; background-color: #fff; outline: none; height: 22px; }
+        input[type="color"] { width: 100%; height: 22px; cursor: pointer; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1px; background: #fff; }
+        
+        /* रेंजेस अत्यंत बारीक केल्या आहेत जागा वाचवण्यासाठी */
+        input[type="range"] { width: 100%; margin: 1px 0; accent-color: #1a73e8; height: 10px; padding: 0; }
+        input[type="range"]::-webkit-slider-thumb { width: 12px; height: 12px; }
+
+        .side-selector { display: none; background: #e0f2fe; padding: 4px; border-radius: 6px; border: 1px solid #bae6fd; text-align: center; margin-bottom: 2px; flex-shrink: 0; }
+        .side-selector-title { color: #0369a1; font-size: 10px; font-weight: bold; margin-bottom: 2px; }
+        .radio-group { display: flex; flex-direction: row; justify-content: center; gap: 10px; font-size: 10px; font-weight: bold; color: #0f172a; }
+        .radio-group label { cursor: pointer; display: flex; align-items: center; gap: 3px; font-size: 10px; }
+        .radio-group input[type="radio"] { accent-color: #0284c7; width: 12px; height: 12px; cursor: pointer; margin: 0; }
+
+        /* बटन्सची जाडी कमी केली */
+        .btn-container { display: grid; grid-template-columns: 1fr 2fr; gap: 5px; flex-shrink: 0; margin-top: 2px; }
+        .btn { padding: 5px; color: white; border: none; border-radius: 4px; font-size: 11px; cursor: pointer; width: 100%; font-weight: bold; transition: all 0.2s; display: flex; justify-content: center; align-items: center; gap: 3px; }
+        .btn-success { background: #10b981; box-shadow: 0 2px 4px rgba(16, 185, 129, 0.2); }
+        .btn-danger { background: #ef4444; box-shadow: 0 2px 4px rgba(239, 68, 68, 0.2); }
+        
+        #rotateBtn { padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; cursor: pointer; font-weight: bold; font-size: 10px; color: #1e293b; transition: 0.2s; width: 100%; height: 22px; }
+        #statusMessage { color: #059669; font-weight: bold; font-size: 10px; text-align: center; margin: 2px 0; min-height: 12px; flex-shrink: 0; }
+
+        .progress-container { width: 100%; background-color: #e2e8f0; border-radius: 4px; margin-top: 2px; display: none; flex-shrink: 0; }
+        .progress-bar { width: 0%; height: 5px; background-color: #10b981; border-radius: 4px; transition: width 0.3s; }
+
+        /* लॅपटॉप / मोठ्या स्क्रीनसाठी लेआउट */
+        @media (min-width: 768px) {
+            body { padding: 20px 30px; }
+            h2 { font-size: 24px; margin-bottom: 20px; }
+            .custom-file-upload { font-size: 15px; padding: 15px 10px; }
+            
+            .container-main { flex-direction: row; gap: 20px; }
+            .left-panel { width: auto; height: 100%; flex: 1; padding: 15px; }
+            .right-panel { width: 360px; height: 100%; flex: none; padding: 20px; display: none; }
+            
+            .active-preview { min-height: 380px; border-width: 3px; }
+            .inactive-preview { height: 20vh; min-height: 140px; border-width: 2px; }
+            
+            label { font-size: 12px; margin-bottom: 4px; }
+            select, input[type="number"] { padding: 8px; font-size: 12px; height: auto; }
+            input[type="range"] { height: auto; margin: 2px 0 6px 0; }
+            .btn { padding: 12px; font-size: 15px; }
+            #statusMessage { font-size: 13px; margin-top: 10px; }
+            #rotateBtn { padding: 6px 12px; font-size: 12px; height: auto; }
+        }
+    </style>
+</head>
+<body>
+    <svg width="0" height="0" style="position:absolute; width:0; height:0;">
+        <defs>
+            <filter id="svg-sharpen-front">
+                <feConvolveMatrix id="sharpen-matrix-front" order="3 3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/>
+            </filter>
+            <filter id="svg-sharpen-back">
+                <feConvolveMatrix id="sharpen-matrix-back" order="3 3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/>
+            </filter>
+        </defs>
+    </svg>
+
+    <h2> RN PRINT & EDITS </h2>
+    
+    <div class="upload-row">
+        <label class="custom-file-upload">
+            <input type="file" id="imageInput" accept="image/*, .pdf, .doc, .docx, .ppt, .pptx">
+            📷 १. पुढचा फोटो
+        </label>
+        <label class="custom-file-upload back-upload" id="backUploadBox">
+            <input type="file" id="imageInputBack" accept="image/*">
+            <span id="backText">📷 २. मागचा फोटो</span>
+        </label>
+    </div>
+    
+    <div class="container-main">
+        <div class="left-panel">
+            <div id="image-container">
+                <div id="cropper-wrapper" class="preview-box active-preview">
+                    <div class="preview-title">१. पुढचा (Front)</div>
+                    <img id="image" src="">
+                </div>
+                
+                <div id="back-preview-box" class="preview-box inactive-preview">
+                    <div class="preview-title">२. मागचा (Back)</div>
+                    <div class="back-img-wrapper">
+                        <img id="backImageDisplay" src="">
+                    </div>
+                </div>
+            </div>
+            <div id="docPreview">📄 कागदपत्र तयार आहे! छपाई करण्यासाठी बटण दाबा.</div>
+        </div>
+        
+        <div class="right-panel" id="controls">
+            <div id="imageSettings" style="flex-grow: 1; display: flex; flex-direction: column; justify-content: space-evenly; min-height: 0; overflow: hidden;">
+                <div class="grid-2">
+                    <div>
+                        <label>लेआउट (Layout):</label>
+                        <select id="orientation">
+                            <option value="free" selected>१. मोकळा आकार</option>
+                            <option value="a4" style="color: #1a73e8;">२. ए४ कागद</option>
+                            <option value="aadhaar" style="color: #d81b60;">३. ओळखपत्र</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>पार्श्वभूमी रंग:</label>
+                        <input type="color" id="bgColor" value="#ffffff">
+                    </div>
+                </div>
+
+                <div class="side-selector" id="sideSelectorBox">
+                    <div class="side-selector-title">कोणता फोटो?</div>
+                    <div class="radio-group">
+                        <label><input type="radio" name="editSide" value="front" checked> पुढचा</label>
+                        <label><input type="radio" name="editSide" value="back"> मागचा</label>
+                    </div>
+                </div>
+                
+                <div class="grid-2">
+                    <div><label>उजेड (Brightness)</label><input type="range" id="brightness" min="50" max="150" value="100"></div>
+                    <div><label>गडदपणा (Contrast)</label><input type="range" id="contrast" min="50" max="150" value="100"></div>
+                </div>
+                
+                <div class="grid-2">
+                    <div><label>रंगीतपणा (Saturation)</label><input type="range" id="saturation" min="0" max="200" value="100"></div>
+                    <div>
+                        <label style="color: #d81b60;">✒️ शार्पनेस</label>
+                        <input type="range" id="sharpness" min="0" max="100" value="0">
+                    </div>
+                </div>
+                
+                <div style="background: #f8f9fa; padding: 4px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 2px;">
+                    <label style="margin-bottom: 2px;">🔄 Rotation:</label>
+                    <div class="grid-2" style="grid-template-columns: 1.2fr 1fr; gap: 5px; align-items: center; margin-bottom: 0;">
+                        <input type="range" id="rotateSlider" min="0" max="360" value="0">
+                        <button type="button" id="rotateBtn">90° Rotate</button>
+                    </div>
+                </div>
+
+                <div class="grid-half" style="background: #f8f9fa; padding: 4px; border-radius: 6px; border: 1px solid #e2e8f0; align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                        <input type="checkbox" id="bwMode" style="width: 12px; height: 12px; accent-color: #0f172a;"> 
+                        <label style="margin: 0; cursor: pointer; font-size: 10px;" for="bwMode">Black & White</label>
+                    </div>
+                    <div>
+                        <label style="font-size: 8px; margin:0;">प्रती: (Copies)</label>
+                        <input type="number" id="printCopies" value="1" min="1" max="10" style="height: 18px;">
+                    </div>
+                </div>
+            </div>
+
+            <div class="btn-container">
+                <button type="button" id="resetBtn" class="btn btn-danger">🔄 Reset</button>
+                <button id="cropUploadBtn" class="btn btn-success">🖨️ Print</button>
+            </div>
+
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+
+            <p id="statusMessage"></p>
+        </div>
+    </div>
+
+    <script>
+        let cropper; let backCropper; 
+        let isDocumentMode = false; let selectedFile = null; let originalImageSrc = ''; let hasBackFile = false;
+
+        let activeSide = 'front';
+        const editState = {
+            front: { brightness: 100, contrast: 100, saturation: 100, sharpness: 0, bw: false, rotation: 0 },
+            back: { brightness: 100, contrast: 100, saturation: 100, sharpness: 0, bw: false, rotation: 0 }
+        };
+
+        const imageInput = document.getElementById('imageInput'); const imageInputBack = document.getElementById('imageInputBack');
+        const backUploadBox = document.getElementById('backUploadBox'); const image = document.getElementById('image');
+        const container = document.getElementById('image-container'); const docPreview = document.getElementById('docPreview');
+        const controls = document.getElementById('controls'); const imageSettings = document.getElementById('imageSettings');
+        const cropBtn = document.getElementById('cropUploadBtn'); const resetBtn = document.getElementById('resetBtn');
+        const rotateBtn = document.getElementById('rotateBtn'); const rotateSlider = document.getElementById('rotateSlider'); 
+        const statusMessage = document.getElementById('statusMessage'); const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar'); const orientationInput = document.getElementById('orientation');
+        const bgColorInput = document.getElementById('bgColor'); const brightnessInput = document.getElementById('brightness');
+        const contrastInput = document.getElementById('contrast'); const saturationInput = document.getElementById('saturation');
+        const sharpnessInput = document.getElementById('sharpness'); const bwModeInput = document.getElementById('bwMode');
+        const printCopiesInput = document.getElementById('printCopies'); 
+        
+        const cropperWrapper = document.getElementById('cropper-wrapper');
+        const backPreviewBox = document.getElementById('back-preview-box');
+        const backImageDisplay = document.getElementById('backImageDisplay'); const sideSelectorBox = document.getElementById('sideSelectorBox');
+        const radioButtons = document.getElementsByName('editSide');
+
+        const SERVER_URL = 'https://composure-purebred-sturdily.ngrok-free.dev/upload';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        function togglePreviewDisplay() {
+            const ori = orientationInput.value;
+            
+            if (ori === 'aadhaar') {
+                backPreviewBox.style.display = 'flex';
+                if (activeSide === 'front') {
+                    cropperWrapper.className = 'preview-box active-preview';
+                    backPreviewBox.className = 'preview-box inactive-preview';
+                    setTimeout(() => { cropperWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
+                } else {
+                    cropperWrapper.className = 'preview-box inactive-preview';
+                    backPreviewBox.className = 'preview-box active-preview';
+                    setTimeout(() => { backPreviewBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 100);
+                }
+            } else {
+                backPreviewBox.style.display = 'none';
+                cropperWrapper.className = 'preview-box active-preview';
+            }
+
+            // फोटो फाटणार नाही यासाठी रिसाईझ आवश्यक
+            setTimeout(() => {
+                if(cropper) cropper.resize();
+                if(backCropper) backCropper.resize();
+            }, 450);
+        }
+
+        cropperWrapper.addEventListener('click', function() {
+            if (activeSide !== 'front') document.querySelector('input[name="editSide"][value="front"]').click();
+        });
+        backPreviewBox.addEventListener('click', function() {
+            if (activeSide !== 'back' && orientationInput.value === 'aadhaar') document.querySelector('input[name="editSide"][value="back"]').click();
+        });
+
+        radioButtons.forEach(radio => {
+            radio.addEventListener('change', function() {
+                activeSide = this.value;
+                const state = editState[activeSide];
+                brightnessInput.value = state.brightness;
+                contrastInput.value = state.contrast;
+                saturationInput.value = state.saturation;
+                sharpnessInput.value = state.sharpness;
+                bwModeInput.checked = state.bw;
+                rotateSlider.value = state.rotation;
+                
+                togglePreviewDisplay();
+            });
+        });
+
+        function detectAutoColor(imgElement) {
+            try {
+                let canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1; let ctx = canvas.getContext('2d');
+                ctx.drawImage(imgElement, 5, 5, 1, 1, 0, 0, 1, 1); let p = ctx.getImageData(0, 0, 1, 1).data;
+                bgColorInput.value = '#' + [p[0], p[1], p[2]].map(x => { const hex = x.toString(16); return hex.length === 1 ? '0' + hex : hex; }).join('');
+            } catch(e) { }
+        }
+
+        rotateBtn.addEventListener('click', function() {
+            editState[activeSide].rotation = (editState[activeSide].rotation + 90) % 360;
+            rotateSlider.value = editState[activeSide].rotation;
+            applyVisualFiltersAndRotation();
+        });
+
+        rotateSlider.addEventListener('input', function() {
+            editState[activeSide].rotation = parseInt(this.value);
+            applyVisualFiltersAndRotation();
+        });
+
+        orientationInput.addEventListener('change', function() {
+            if (this.value === 'aadhaar') {
+                backUploadBox.style.display = 'flex';
+                sideSelectorBox.style.display = 'block'; 
+            } else {
+                backUploadBox.style.display = 'none';
+                sideSelectorBox.style.display = 'none'; 
+                document.querySelector('input[name="editSide"][value="front"]').click(); 
+            }
+            togglePreviewDisplay();
+            loadAndInitImage();
+        });
+
+        imageInputBack.addEventListener('change', function(e) {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+                hasBackFile = true; const url = URL.createObjectURL(files[0]);
+                statusMessage.innerText = "✅ मागचा फोटो तयार आहे!";
+                const box = document.getElementById('backUploadBox');
+                box.style.background = '#dcfce7'; box.style.borderColor = '#10b981'; box.style.color = '#047857';
+                document.getElementById('backText').innerText = "✅ मागचा फोटो तयार आहे!";
+                backImageDisplay.src = url; 
+                
+                document.querySelector('input[name="editSide"][value="back"]').click();
+
+                if (backCropper) backCropper.destroy();
+                setTimeout(() => {
+                    detectAutoColor(backImageDisplay); 
+                    backCropper = new Cropper(backImageDisplay, {
+                        aspectRatio: 1011 / 638, viewMode: 0, dragMode: 'move', autoCropArea: 0.95, zoomable: true, background: false, responsive: true,
+                        ready: function() { applyVisualFiltersAndRotation(); }
+                    });
+                }, 100);
+            }
+        });
+
+        function loadAndInitImage() {
+            if (!selectedFile || isDocumentMode) return;
+            const ori = orientationInput.value;
+            setTimeout(() => {
+                let aspect = NaN;
+                if (ori === 'a4') { aspect = 210 / 297; } else if (ori === 'aadhaar') { aspect = 1011 / 638; }
+                initCropper(aspect);
+            }, 50);
+        }
+
+        function initCropper(aspect) {
+            if (cropper) cropper.destroy();
+            cropper = new Cropper(image, { 
+                aspectRatio: aspect, viewMode: 0, dragMode: 'move', autoCropArea: 0.95, zoomable: true, background: false, responsive: true, 
+                ready: function() { applyVisualFiltersAndRotation(); }
+            });
+        }
+
+        function applyVisualFiltersAndRotation() {
+            if(isDocumentMode) return;
+            
+            editState[activeSide].brightness = brightnessInput.value;
+            editState[activeSide].contrast = contrastInput.value;
+            editState[activeSide].saturation = saturationInput.value;
+            editState[activeSide].sharpness = sharpnessInput.value;
+            editState[activeSide].bw = bwModeInput.checked;
+
+            if(cropper) {
+                const fs = editState.front;
+                cropper.rotateTo(fs.rotation);
+                let aFront = parseInt(fs.sharpness) / 50; let cF = 1 + (4 * aFront); let eF = -aFront;
+                document.getElementById('sharpen-matrix-front').setAttribute('kernelMatrix', `0 ${eF} 0 ${eF} ${cF} ${eF} 0 ${eF} 0`);
+                let filterFront = `brightness(${fs.brightness}%) contrast(${fs.contrast}%) saturate(${fs.saturation}%)`;
+                if (fs.bw) filterFront += ' grayscale(100%)';
+                if (parseInt(fs.sharpness) > 0) filterFront += ` url(#svg-sharpen-front)`;
+                
+                document.querySelectorAll('#cropper-wrapper .cropper-container img').forEach(img => {
+                    img.style.filter = filterFront;
+                });
+            }
+
+            if(backCropper) {
+                const bs = editState.back;
+                backCropper.rotateTo(bs.rotation);
+                let aBack = parseInt(bs.sharpness) / 50; let cB = 1 + (4 * aBack); let eB = -aBack;
+                document.getElementById('sharpen-matrix-back').setAttribute('kernelMatrix', `0 ${eB} 0 ${eB} ${cB} ${eB} 0 ${eB} 0`);
+                let filterBack = `brightness(${bs.brightness}%) contrast(${bs.contrast}%) saturate(${bs.saturation}%)`;
+                if (bs.bw) filterBack += ' grayscale(100%)';
+                if (parseInt(bs.sharpness) > 0) filterBack += ` url(#svg-sharpen-back)`;
+                
+                document.querySelectorAll('.back-img-wrapper .cropper-container img').forEach(img => {
+                    img.style.filter = filterBack;
+                });
+            }
+        }
+
+        async function processPDFToImage(file) {
+            statusMessage.innerText = "⏳ PDF वाचत आहे...";
+            const fileReader = new FileReader();
+            fileReader.onload = async function() {
+                const typedarray = new Uint8Array(this.result);
+                const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                const page = await pdf.getPage(1); const viewport = page.getViewport({ scale: 2.0 });
+                const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+                canvas.height = viewport.height; canvas.width = viewport.width;
+                await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                originalImageSrc = canvas.toDataURL('image/png'); image.src = originalImageSrc;
+                image.onload = function() { detectAutoColor(image); loadAndInitImage(); statusMessage.innerText = "✅ PDF तयार आहे!"; };
+            };
+            fileReader.readAsArrayBuffer(file);
+        }
+
+        imageInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+                selectedFile = files[0]; const fileType = selectedFile.type;
+                
+                controls.style.display = 'flex'; 
+                statusMessage.innerText = "";
+                
+                editState.front = { brightness: 100, contrast: 100, saturation: 100, sharpness: 0, bw: false, rotation: 0 };
+                document.querySelector('input[name="editSide"][value="front"]').click();
+                togglePreviewDisplay();
+
+                if (fileType === 'application/pdf') {
+                    isDocumentMode = false; imageSettings.style.display = 'block'; container.style.display = 'flex'; docPreview.style.display = 'none';
+                    processPDFToImage(selectedFile);
+                } else if (fileType.startsWith('image/')) {
+                    isDocumentMode = false; imageSettings.style.display = 'block'; container.style.display = 'flex'; docPreview.style.display = 'none';
+                    originalImageSrc = URL.createObjectURL(selectedFile); image.src = originalImageSrc; 
+                    image.onload = function() { detectAutoColor(image); loadAndInitImage(); cropperWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+                } else {
+                    isDocumentMode = true; if (cropper) cropper.destroy(); if (backCropper) backCropper.destroy();
+                    imageSettings.style.display = 'none'; container.style.display = 'none'; docPreview.style.display = 'block';
+                }
+            }
+        });
+
+        brightnessInput.addEventListener('input', applyVisualFiltersAndRotation); contrastInput.addEventListener('input', applyVisualFiltersAndRotation);
+        saturationInput.addEventListener('input', applyVisualFiltersAndRotation); sharpnessInput.addEventListener('input', applyVisualFiltersAndRotation); bwModeInput.addEventListener('change', applyVisualFiltersAndRotation);
+
+        resetBtn.addEventListener('click', function() {
+            editState.front = { brightness: 100, contrast: 100, saturation: 100, sharpness: 0, bw: false, rotation: 0 };
+            editState.back = { brightness: 100, contrast: 100, saturation: 100, sharpness: 0, bw: false, rotation: 0 };
+            document.querySelector('input[name="editSide"][value="front"]').click();
+            bgColorInput.value = "#ffffff"; orientationInput.value = "free"; 
+            
+            const box = document.getElementById('backUploadBox');
+            box.style.display = 'none'; box.style.background = '#fce4ec'; box.style.borderColor = '#d81b60'; box.style.color = '#d81b60';
+            document.getElementById('backText').innerText = "📷 २. मागचा फोटो";
+            document.getElementById('back-preview-box').style.display = 'none'; sideSelectorBox.style.display = 'none'; backImageDisplay.src = "";
+            if (backCropper) { backCropper.destroy(); backCropper = null; }
+            hasBackFile = false; imageInputBack.value = ""; 
+            togglePreviewDisplay();
+            loadAndInitImage(); statusMessage.innerText = "सर्व रिसेट केले आहे."; statusMessage.style.color = "#1a73e8";
+            progressContainer.style.display = 'none'; progressBar.style.width = '0%';
+        });
+
+        cropBtn.addEventListener('click', function() {
+            if (!selectedFile) return;
+            cropBtn.disabled = true; progressContainer.style.display = 'block'; progressBar.style.width = '0%';
+
+            if (isDocumentMode) {
+                sendToServer(selectedFile);
+            } else {
+                if (!cropper) return;
+                
+                const baseCanvas = cropper.getCroppedCanvas({ fillColor: bgColorInput.value, imageSmoothingEnabled: true, imageSmoothingQuality: 'high' });
+                const finalCanvas = document.createElement('canvas'); const ctx = finalCanvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+                const ori = orientationInput.value;
+                
+                const fs = editState.front;
+                let filterFront = `brightness(${fs.brightness}%) contrast(${fs.contrast}%) saturate(${fs.saturation}%)`;
+                if (fs.bw) filterFront += ' grayscale(100%)';
+                if (parseInt(fs.sharpness) > 0) filterFront += ` url(#svg-sharpen-front)`;
+
+                const bs = editState.back;
+                let filterBack = `brightness(${bs.brightness}%) contrast(${bs.contrast}%) saturate(${bs.saturation}%)`;
+                if (bs.bw) filterBack += ' grayscale(100%)';
+                if (parseInt(bs.sharpness) > 0) filterBack += ` url(#svg-sharpen-back)`;
+
+                if (ori === 'a4') {
+                    const A4_W = 2480; const A4_H = 3508; finalCanvas.width = A4_W; finalCanvas.height = A4_H;
+                    ctx.filter = filterFront; ctx.drawImage(baseCanvas, 0, 0, A4_W, A4_H);
+                } else if (ori === 'aadhaar') {
+                    const A4_W = 2480; const A4_H = 3508; finalCanvas.width = A4_W; finalCanvas.height = A4_H;
+                    ctx.fillStyle = bgColorInput.value; ctx.fillRect(0, 0, A4_W, A4_H);
+                    
+                    let backBaseCanvas = null;
+                    if (hasBackFile && backCropper) backBaseCanvas = backCropper.getCroppedCanvas({ fillColor: bgColorInput.value, imageSmoothingEnabled: true, imageSmoothingQuality: 'high' });
+
+                    function drawIDPrint(imgCanvas, isFront, frontHeight) {
+                        if(!imgCanvas) return 0;
+                        let targetH = 660; let targetW = imgCanvas.width * (targetH / imgCanvas.height); 
+                        const offsetX = (A4_W - targetW) / 2; let offsetY; 
+                        if (isFront) { offsetY = 600; ctx.filter = filterFront; } else { offsetY = 600 + frontHeight + 200; ctx.filter = filterBack; } 
+                        ctx.drawImage(imgCanvas, 0, 0, imgCanvas.width, imgCanvas.height, offsetX, offsetY, targetW, targetH);
+                        ctx.filter = 'none'; ctx.lineWidth = 2; ctx.strokeStyle = '#cccccc'; ctx.strokeRect(offsetX, offsetY, targetW, targetH);
+                        return targetH; 
+                    }
+                    let f_Height = drawIDPrint(baseCanvas, true, 0);
+                    if (backBaseCanvas) { drawIDPrint(backBaseCanvas, false, f_Height); }
+                } else { 
+                    finalCanvas.width = baseCanvas.width; finalCanvas.height = baseCanvas.height;
+                    ctx.fillStyle = bgColorInput.value; ctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+                    ctx.filter = filterFront; ctx.drawImage(baseCanvas, 0, 0);
+                }
+                
+                finalCanvas.toBlob(function(blob) { sendToServer(blob, 'print_file.png'); }, 'image/png', 1.0); 
+            }
+        });
+
+        function sendToServer(fileBlob, filename = null) {
+            const formData = new FormData();
+            if(filename) formData.append('file', fileBlob, filename); else formData.append('file', fileBlob); 
+            formData.append('copies', printCopiesInput.value);
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', SERVER_URL, true);
+            xhr.upload.onprogress = function(e) {
+                if (e.lengthComputable) {
+                    const percentComplete = Math.round((e.loaded / e.total) * 100);
+                    progressBar.style.width = percentComplete + '%';
+                    statusMessage.innerText = `⏳ फाईल पाठवत आहे... ${percentComplete}%`;
+                    statusMessage.style.color = "#f59e0b";
+                }
+            };
+            xhr.onload = function() {
+                if (xhr.status === 200) { statusMessage.innerText = "✅ " + xhr.responseText; statusMessage.style.color = "#059669"; } 
+                else { statusMessage.innerText = '❌ काहीतरी चूक झाली आहे.'; statusMessage.style.color = "#ef4444"; }
+                cropBtn.disabled = false;
+            };
+            xhr.onerror = function() { statusMessage.innerText = '❌ सर्व्हरशी संपर्क तुटला.'; statusMessage.style.color = "#ef4444"; cropBtn.disabled = false; };
+            xhr.send(formData);
+        }
+    </script>
+</body>
+</html>
